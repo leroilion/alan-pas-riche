@@ -20,10 +20,11 @@ python main.py "2026-09-29 19-01-48.mkv"
 ```
 
 Le nom du fichier permet de déterminer automatiquement la date `2026-09-29`.
-Les résultats sont écrits dans :
+Les résultats sont écrits dans `sessions/2026-09-29`, à côté du script.
+L’option `--output-dir` remplace ce chemin par un dossier de ton choix :
 
-```text
-C:\Users\CheynetJeremy\Documents\personnel\pdf\alan_pas_riche\sessions\2026-09-29
+```bat
+python main.py "2026-09-29 19-01-48.mkv" --output-dir "..\.atelier\2026-09-29\extraction"
 ```
 
 Résultats :
@@ -59,6 +60,24 @@ Transcription seulement :
 
 ```bat
 python main.py "2026-09-29 19-01-48.mkv" --transcription-only
+```
+
+## Tester le GPU avant un export complet
+
+Depuis la racine du dépôt, teste les 45 premières secondes dans un dossier
+distinct de l'export final. FFmpeg doit être disponible dans le `PATH` :
+
+```powershell
+python sessions/main.py "sessions/2026-12-08 19-07-25.mp4" --preview-seconds 45 --output-dir ".atelier/2026-12-08/test-gpu" --no-cpu-fallback
+```
+
+`--no-cpu-fallback` fait remonter les erreurs CUDA pour les captures comme pour
+la transcription. Sans cette option, chaque étape peut reprendre sur CPU
+indépendamment. Si NVDEC fonctionne mais que Whisper échoue, conserve le
+décodage vidéo GPU et lance Whisper directement sur CPU :
+
+```powershell
+python sessions/main.py "sessions/2026-12-08 19-07-25.mp4" --image-device cuda --device cpu
 ```
 
 ## Détection des images

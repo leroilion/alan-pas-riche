@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -17,7 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-OUTPUT_ROOT = Path(r"C:\Users\cheyn\OneDrive\Documents\14. DND\alan_pas_riche\sessions")
+OUTPUT_ROOT = Path(__file__).resolve().parent
 WHISPER_MODEL = "medium"
 WHISPER_DEVICE = "cuda"
 WHISPER_COMPUTE_TYPE = "float32"
@@ -25,7 +26,9 @@ WHISPER_FALLBACK_CPU = True
 WHISPER_CPU_COMPUTE_TYPE = "int8"
 WHISPER_BEAM_SIZE = 5
 LANGUAGE = "fr"
-CUDNN_DIR = Path(r"C:\Program Files\NVIDIA\CUDNN\v9.28\bin\12.9\x64")
+CUDNN_DIR = Path(os.environ.get(
+    "CUDNN_BIN", r"C:\Program Files\NVIDIA\CUDNN\v9.28\bin\12.9\x64"
+))
 
 ANALYZE_EVERY_SECONDS = 1.0
 CHANGE_THRESHOLD = 0.12
@@ -78,6 +81,17 @@ def resolve_video(name: str) -> Path:
     if not video.is_file():
         raise FileNotFoundError(f"Vidéo introuvable : {video}")
     return video.resolve()
+
+
+def make_preview(video: Path, preview: Path, seconds: float):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg absent du PATH (requis pour --preview-seconds)")
+    subprocess.run([
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
+        "-i", str(video), "-t", str(seconds),
+        "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", str(preview),
+    ], check=True)
 
 
 def crop_roi(frame):
@@ -139,10 +153,12 @@ def sampled_frames_cpu(video: Path, fps: float):
     index = 0
     try:
         while True:
-            ok, frame = cap.read()
-            if not ok:
+            if not cap.grab():
                 break
             if index % step == 0:
+                ok, frame = cap.retrieve()
+                if not ok:
+                    raise RuntimeError(f"Image OpenCV illisible à {timestamp(index / fps)}")
                 yield index / fps, frame
             index += 1
     finally:
@@ -166,6 +182,7 @@ def sampled_frames_gpu(video: Path, width: int, height: int):
         command = [
             ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
             "-hwaccel", "cuda", "-i", str(video),
+            "-map", "0:v:0",
             "-vf", f"fps={1.0 / ANALYZE_EVERY_SECONDS:.12g}",
             "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1",
         ]
@@ -206,7 +223,7 @@ def sampled_frames_gpu(video: Path, width: int, height: int):
             proc.wait()
 
 
-def extract_screenshots(video: Path, output_dir: Path, device: str = IMAGE_DEVICE):
+def extract_screenshots(video: Path, output_dir: Path, device: str = IMAGE_DEVICE, fallback_cpu: bool = True):
     fps, width, height, duration = video_metadata(video)
     print(f"[images] FPS={fps:.2f}, durée={timestamp(duration)}")
     stable_needed = max(1, int(round(STABLE_FOR_SECONDS / ANALYZE_EVERY_SECONDS)))
@@ -284,15 +301,14 @@ def extract_screenshots(video: Path, output_dir: Path, device: str = IMAGE_DEVIC
             )
             print(f"[images] {len(saved)} screenshot(s) conservé(s).")
 
-    if device == "cpu":
+    try:
+        run(device)
+    except (RuntimeError, OSError) as exc:
+        if not fallback_cpu or device == "cpu":
+            raise
+        print(f"[images] NVDEC indisponible : {exc}")
+        print("[images] Repli automatique sur CPU...")
         run("cpu")
-    else:
-        try:
-            run("cuda")
-        except (RuntimeError, OSError) as exc:
-            print(f"[images] NVDEC indisponible : {exc}")
-            print("[images] Repli automatique sur CPU...")
-            run("cpu")
 
 
 def configure_cuda_dlls():
@@ -361,6 +377,9 @@ def transcribe(video: Path, output_dir: Path, model_name: str, device: str, comp
 def main():
     parser = argparse.ArgumentParser(description="Extraction D&D : Faster-Whisper + screenshots automatiques.")
     parser.add_argument("video", help='Vidéo à traiter, par exemple "2026-11-17 19-06-59.mp4".')
+    parser.add_argument("--output-dir", type=Path, help="Dossier de sortie exact (par défaut : sessions/<date>).")
+    parser.add_argument("--preview-seconds", type=float,
+                        help="Tester sur les premières secondes de la vidéo (avec --output-dir)")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--screenshots-only", action="store_true")
     modes.add_argument("--transcription-only", action="store_true")
@@ -371,17 +390,37 @@ def main():
     parser.add_argument("--model", default=WHISPER_MODEL, help="Modèle Whisper : tiny, base, small, medium, large-v3...")
     parser.add_argument("--no-cpu-fallback", action="store_true", help="Ne pas réessayer sur CPU si CUDA échoue")
     args = parser.parse_args()
+    if args.preview_seconds is not None:
+        if not math.isfinite(args.preview_seconds) or args.preview_seconds <= 0:
+            parser.error("--preview-seconds doit être un nombre positif et fini")
+        if args.output_dir is None:
+            parser.error("--preview-seconds nécessite un dossier de test avec --output-dir")
     compute_type = args.compute_type or (WHISPER_CPU_COMPUTE_TYPE if args.device == "cpu" else WHISPER_COMPUTE_TYPE)
     try:
         video = resolve_video(args.video)
-        output = OUTPUT_ROOT / date_from_filename(video.name)
+        output = (
+            args.output_dir.expanduser().resolve() if args.output_dir is not None
+            else OUTPUT_ROOT / date_from_filename(video.name)
+        )
         output.mkdir(parents=True, exist_ok=True)
         print(f"Vidéo  : {video}")
         print(f"Sortie : {output}")
-        if not args.transcription_only:
-            extract_screenshots(video, output, args.image_device)
-        if not args.screenshots_only:
-            transcribe(video, output, args.model, args.device, compute_type, WHISPER_FALLBACK_CPU and not args.no_cpu_fallback)
+
+        def export(source: Path):
+            if not args.transcription_only:
+                extract_screenshots(source, output, args.image_device, not args.no_cpu_fallback)
+            if not args.screenshots_only:
+                transcribe(source, output, args.model, args.device, compute_type,
+                           WHISPER_FALLBACK_CPU and not args.no_cpu_fallback)
+
+        if args.preview_seconds is None:
+            export(video)
+        else:
+            with tempfile.TemporaryDirectory(prefix="session_preview_") as tmp:
+                preview = Path(tmp) / video.name
+                print(f"Test   : {args.preview_seconds:g} premières secondes", flush=True)
+                make_preview(video, preview, args.preview_seconds)
+                export(preview)
         print(f"Terminé : {output}")
         return 0
     except KeyboardInterrupt:
