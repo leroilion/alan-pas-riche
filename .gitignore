@@ -14,3 +14,5 @@ sessions/*
 !sessions/README.md
 !sessions/requirements.txt
 !sessions/pseudo discord
+/.atelier/
+__pycache__/

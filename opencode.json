@@ -1,0 +1,23 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "agents": {
+    "campagne": {
+      "mode": "primary",
+      "description": "Prépare et vérifie les mises à jour éditoriales d’Alan pas riche.",
+      "permissions": [
+        { "action": "shell", "resource": "*", "effect": "ask" },
+        { "action": "shell", "resource": "git push *", "effect": "deny" },
+        { "action": "shell", "resource": "gh pr merge *", "effect": "deny" },
+        { "action": "edit", "resource": "*", "effect": "ask" },
+        { "action": "edit", "resource": ".atelier/**", "effect": "allow" },
+        { "action": "generate_image", "resource": "*", "effect": "ask" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "campagne-*", "effect": "allow" }
+      ]
+    },
+    "campagne-redaction": { "model": "claude-agent/claude-sonnet-5" },
+    "campagne-lecture-video": { "model": "google/gemini-3.8-flash" },
+    "campagne-verification": { "model": "openai/gpt-6.2-sol" },
+    "campagne-outillage": { "model": "github-copilot/auto" }
+  }
+}

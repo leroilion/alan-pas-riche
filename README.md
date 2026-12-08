@@ -4,6 +4,8 @@ Ce dépôt contient le récit des aventures vécues au cours de la campagne de D
 
 Les événements joués autour de la table sont progressivement transformés en récit romanesque, session après session.
 
+Pour préparer une session vidéo avec les agents OpenCode, voir [l’atelier éditorial](ATELIER.md).
+
 ## Lire le récit
 
 La dernière version compilée du récit est disponible sur GitHub Pages :
