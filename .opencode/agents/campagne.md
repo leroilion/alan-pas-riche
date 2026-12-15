@@ -19,7 +19,10 @@ confirmée, omets le détail ou utilise seulement la description connue.
 1. Identifie la vidéo, la date et si le travail est un ajout ou une révision.
    Si la date correspond à un chapitre existant, propose une révision. Si
    c’est un pilote à l’aveugle, ne transmets pas ce chapitre à la rédaction.
-2. Lance l’extraction locale. Réutilise les sorties d’une passe précédente
+2. Lance l’extraction locale. Si l’utilisateur choisit la transcription
+   OpenAI, délègue l’audio à `campagne-transcription` et utilise
+   `sessions/main.py --screenshots-only` pour les captures encore manquantes.
+   Réutilise les sorties d’une passe précédente
    seulement si l’utilisateur les désigne ou si tu sais qu’elles proviennent
    de la même vidéo. Vérifie que le JSON de transcription et le manifeste des
    captures existent. Si l’un est absent, signale la passe manquante. Avant

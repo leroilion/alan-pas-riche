@@ -16,6 +16,7 @@
       ]
     },
     "campagne-redaction": { "model": "claude-agent/claude-sonnet-5" },
+    "campagne-transcription": { "model": "openai/gpt-6.2-sol" },
     "campagne-lecture-video": { "model": "google/gemini-3.8-flash" },
     "campagne-verification": { "model": "openai/gpt-6.2-sol" },
     "campagne-outillage": { "model": "github-copilot/auto" }

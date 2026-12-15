@@ -11,6 +11,8 @@
 img/screenshot/*
 sessions/*
 !sessions/main.py
+!sessions/separer_media.py
+!sessions/transcrire_openai.py
 !sessions/README.md
 !sessions/requirements.txt
 !sessions/pseudo discord

@@ -6,6 +6,7 @@ Depuis la racine du dépôt :
 
 ```text
 /campagne-session "sessions/2026-11-24 19-20-13.mp4"
+/campagne-transcrire "sessions/2026-11-24 19-20-13.mp4"
 /campagne-images 2026-11-24 — proposer une illustration pour la corniche
 /campagne-integrer 2026-11-24 — intégrer uniquement une variante approuvée
 ```
@@ -18,6 +19,9 @@ demande une connexion, passer par `/connect` dans OpenCode. Pour les visuels,
 utiliser l’outil d’image d’OpenCode : le catalogue local propose notamment
 Google Nano Banana. Si aucun modèle d’image n’est utilisable, l’atelier
 conserve le brief et les références.
+
+`campagne-transcription` prépare la piste audio, puis utilise l’API OpenAI
+sur demande. Voir les [prérequis et sorties](sessions/README.md#transcription-openai).
 
 La commande de session écrit le chapitre dans `chapter/`, met à jour
 `chapter/9999_personnages.tex` et place les illustrations retenues dans
